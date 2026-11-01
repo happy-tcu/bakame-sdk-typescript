@@ -1,0 +1,36 @@
+{
+  "name": "bakame",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for Bakame AI — voice agents for African markets",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --sourcemap --clean",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": "https://github.com/bakame-ai/bakame",
+  "homepage": "https://bakame.online/developers.html",
+  "license": "MIT",
+  "author": "Bakame AI <developers@bakame.online>",
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0"
+  }
+}
