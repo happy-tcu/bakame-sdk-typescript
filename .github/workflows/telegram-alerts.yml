@@ -1,0 +1,53 @@
+name: Telegram alerts
+
+# Sends the owner a Telegram message for pushes, pull requests and
+# production deploys (Vercel reports deploys to GitHub as deployment statuses).
+# Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
+
+on:
+  push:
+  pull_request:
+    types: [opened, closed, reopened]
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  tell:
+    runs-on: ubuntu-latest
+    # Deploys: production results, and preview failures only.
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state != 'pending' && github.event.deployment_status.state != 'in_progress' && github.event.deployment_status.state != 'queued' &&
+       (github.event.deployment.environment == 'Production' || github.event.deployment_status.state != 'success'))
+    steps:
+      - name: Send
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EVENT: ${{ toJSON(github.event) }}
+          NAME: ${{ github.event_name }}
+          REPO: ${{ github.event.repository.name }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          [ -z "$TOKEN" ] && exit 0
+          case "$NAME" in
+            push)
+              TEXT=$(printf "%s" "$EVENT" | jq -r --arg repo "$REPO" --arg actor "$ACTOR" '
+                (.ref | sub("refs/(heads|tags)/"; "")) as $b |
+                if .deleted then "\($repo): \($actor) deleted \($b)"
+                else "\($repo): \($actor) pushed \(.commits | length) commit(s) to \($b)" +
+                  (if .forced then " (FORCE PUSH)" else "" end) + "\n" +
+                  ([.commits[-5:][] | "  " + (.message | split("\n")[0] | .[0:120]) + " (" + .author.name + ")"] | join("\n")) +
+                  "\n" + .compare end') ;;
+            pull_request)
+              TEXT=$(printf "%s" "$EVENT" | jq -r --arg repo "$REPO" --arg actor "$ACTOR" '
+                (if .action == "closed" and .pull_request.merged then "merged" else .action end) as $a |
+                "\($repo): \($actor) \($a) PR #\(.number): \(.pull_request.title)\n\(.pull_request.html_url)"') ;;
+            deployment_status)
+              TEXT=$(printf "%s" "$EVENT" | jq -r --arg repo "$REPO" '
+                "\($repo): \(.deployment.environment) deploy \(.deployment_status.state | ascii_upcase) (\(.deployment.sha[0:7]) by \(.deployment.creator.login))\n\(.deployment_status.target_url // .deployment_status.environment_url // "")"') ;;
+          esac
+          curl -s -o /dev/null --max-time 20 "https://api.telegram.org/bot$TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$CHAT" --data-urlencode "text=$TEXT" --data-urlencode "disable_web_page_preview=true"
